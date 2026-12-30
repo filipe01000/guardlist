@@ -1,3 +1,5 @@
+import { NetworkBlocks } from './NetworkBlocks';
+import { splitList } from '../utils/networkInfo';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, ExternalLink, FileSignature, Fingerprint, Info, Loader2, RefreshCw, Search, ShieldOff, ShieldPlus, Sparkles } from 'lucide-react';
 import type { CidrAnalysis, Client, IpAnalysis } from '../types';
@@ -47,6 +49,8 @@ const abuseUrl = (t: Target) =>
 // Página de análise no estilo do AbuseIPDB: reputação de um IP (ou IPs denunciados de uma rede),
 // onde está no GuardList e ações rápidas.
 export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, isAdmin, onNavigateToClientList }) => {
+  const [requestId, setRequestId] = useState(0);
+  const [batch, setBatch] = useState<string[]>([]);
   const [query, setQuery] = useState(seed ?? '');
   const [target, setTarget] = useState<Target | null>(null);
   const [ipResult, setIpResult] = useState<IpAnalysis | null>(null);
@@ -57,8 +61,22 @@ export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, i
   const [copied, setCopied] = useState(false);
 
   const run = (value: string, force = false) => {
-    const parsed = parseTarget(value);
+    setRequestId(id => id + 1);
+    const values = splitList(value);
+    if (values.length > 1 || (values[0]?.includes(':') && values[0].includes('/'))) {
+      setBatch(values);
+      setTarget(null);
+      setLoading(false);
+      setError(null);
+      const url = new URL(window.location.href);
+      url.searchParams.delete(ANALYZE_PARAM);
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      return;
+    }
+    setBatch([]);
+    const parsed = parseTarget(values[0] ?? '');
     if (!parsed) {
+      setTarget(null);
       setError('Informe um IP (IPv4 ou IPv6) ou uma rede IPv4 no formato 192.0.2.0/24.');
       return;
     }
@@ -176,23 +194,30 @@ export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, i
     <div className="ipa view-enter">
       <PageHeader
         title="Análise de IP"
-        description="Reputação, denúncias recentes e onde o IP (ou a rede) está nas listas dos clientes."
+        description="Consulte blocos em lote ou um IP para ver também reputação, denúncias e listas. Shift + Enter insere uma linha."
       />
 
       <form className="ipa__search" onSubmit={(e) => { e.preventDefault(); run(query); }}>
         <Search aria-hidden="true" />
-        <input
+        <textarea
+          rows={2}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !loading && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              run(query);
+            }
+          }}
           className="ipa__input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cole um IP ou uma rede, ex.: 185.220.101.5 ou 193.32.162.0/24"
-          aria-label="IP ou rede CIDR para analisar"
+          placeholder="Cole até 100 IPs ou CIDRs, separados por linha, espaço ou vírgula"
+          aria-label="IPs ou redes CIDR para analisar"
           spellCheck={false}
           autoFocus={!seed}
         />
         <button type="submit" className="btn btn--primary" disabled={loading}>
           {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
-          Analisar
+          {splitList(query).length > 1 ? 'Analisar lista' : 'Analisar'}
         </button>
       </form>
 
@@ -212,7 +237,9 @@ export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, i
         </div>
       )}
 
-      {!target && !error && (
+      {batch.length > 0 && <NetworkBlocks key={requestId} items={batch} />}
+      {target && <NetworkBlocks key={requestId} items={[target.value]} />}
+      {!target && !batch.length && !error && (
         <div className="empty-state ipa__empty">
           <Search aria-hidden="true" />
           <p>Cole um IP ou uma rede CIDR acima, ou clique com o botão direito em qualquer IP do app e escolha "Analisar IP".</p>

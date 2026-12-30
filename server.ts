@@ -1,3 +1,4 @@
+import { routeFor } from './server/routesBGP.ts';
 import { config } from 'dotenv';
 import express, { type RequestHandler } from 'express';
 import { randomBytes } from 'node:crypto';
@@ -513,6 +514,16 @@ app.get('/api/abuse-summary/:indicator', abuseSummaryLimit, async (req, res) => 
   } catch (error) {
     return sendError(res, error);
   }
+});
+
+const routeLimit = rateLimit('blocos BGP', 40);
+app.post('/api/cti/routes', routeLimit, jsonSmall, async (req, res) => {
+  const ips: unknown = req.body?.ips;
+  if (!Array.isArray(ips) || !ips.length || ips.length > 4 || ips.some(ip => typeof ip !== 'string' || ip.length > 45)) {
+    return res.status(400).json({ error: 'Envie de 1 a 4 endereços por requisição.' });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(await Promise.all([...new Set<string>(ips)].map(ip => routeFor(ip))));
 });
 
 // Análise detalhada de um IP (página Análise de IP): uma consulta por vez, com as denúncias do AbuseIPDB.

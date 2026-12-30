@@ -1,0 +1,22 @@
+.net-results { min-width:0; max-width:100%; display:grid; grid-template-columns:minmax(0,1fr); gap:12px; font-size:13px; color:var(--text); overflow-wrap:anywhere; }
+.net-results header,.net-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; }
+.net-results header strong { font-size:15px; }
+.net-results p,.net-results dt,.net-results th { color:var(--muted); font-size:12px; line-height:1.55; margin:0; }
+.net-results button { color:var(--text); border:1px solid var(--line); border-radius:8px; padding:5px 9px; font-size:12px; cursor:pointer; background:var(--surface); }
+.net-results button:hover,.net-results button:focus-visible { border-color:#14b8a6; }
+.net-results button:disabled { opacity:.55; cursor:default; }
+.net-scroll { overflow:auto; max-height:290px; border:1px solid var(--line); border-radius:10px; }
+.net-results table { width:100%; border-collapse:collapse; text-align:left; font-size:12px; }
+.net-results :is(th,td) { padding:8px 10px; border-bottom:1px solid var(--line); min-width:95px; }
+.net-results th { position:sticky; top:0; background:var(--surface); z-index:1; }
+.net-results td:first-child,.net-results td:nth-child(2):not([colspan]) { white-space:nowrap; }
+.netblock { padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); display:grid; gap:10px; }
+.netblock header strong,.netblock dd { font-family:var(--font-mono,monospace); }
+.netblock header button { margin-left:auto; }
+.netblock dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:10px; margin:0; }
+.netblock dd { margin:3px 0 0; }
+.netblock .net-impact { padding-left:10px; border-left:3px solid #e8a735; color:var(--text); }
+.net-results progress { width:100%; height:5px; accent-color:#14b8a6; }
+.ipa textarea.ipa__input { resize:vertical; min-height:46px; max-height:260px; line-height:1.5; }
+.cb-result .net-results { margin:12px 0; max-height:55vh; overflow:auto; }
+@media(max-width:600px){ .ipa .ipa__search { flex-wrap:wrap; } .ipa textarea.ipa__input { flex-basis:80%; } }

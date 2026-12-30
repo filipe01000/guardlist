@@ -1,0 +1,100 @@
+import React, { useEffect, useState } from 'react';
+import { analyzeCidr, fetchRoutes } from '../db/store';
+import { describeBlock, type RouteInfo } from '../utils/networkInfo';
+import { toRange } from '../utils/redundancy';
+import { openIpAnalysisTab } from './contextActions';
+import './NetworkBlocks.css';
+
+const fmt = (n: bigint) => n.toLocaleString('pt-BR');
+
+function Block({ cidr, rows }: { cidr: string; rows: RouteInfo[] }) {
+  const [feedback, setFeedback] = useState('');
+  const [reports, setReports] = useState('');
+  const b = describeBlock(cidr)!;
+  const origins = [...new Set(rows.flatMap(r => r.origins ?? []))];
+  async function copy() {
+    try { await navigator.clipboard.writeText(cidr); setFeedback('Copiado'); }
+    catch { setFeedback('Selecione o CIDR para copiar'); }
+  }
+  async function check() {
+    setReports('Consultando…');
+    try {
+      const result = await analyzeCidr(cidr);
+      setReports(result.detail ? result.detail.reported.length + ' IP(s) com denúncias nos últimos 30 dias'
+        : result.error || (result.configured ? 'Consulta indisponível' : 'AbuseIPDB não configurado'));
+    } catch (err) { setReports(err instanceof Error ? err.message : 'Falha na consulta'); }
+  }
+  return <article className="netblock">
+    <header><strong>{cidr}</strong><span>{fmt(b.count)} endereços</span>
+      <button type="button" onClick={copy}>{feedback || 'Copiar CIDR'}</button></header>
+    {origins.length > 0 && <p>{origins.join(' • ')}</p>}
+    <dl>
+      <div><dt>Primeiro IP</dt><dd>{b.first}</dd></div>
+      <div><dt>Último IP</dt><dd>{b.last}</dd></div>
+      <div><dt>Máscara</dt><dd>{b.mask}</dd></div>
+      {b.hosts !== null && <div><dt>Hosts utilizáveis¹</dt><dd>{fmt(b.hosts)}</dd></div>}
+    </dl>
+    <p className="net-impact">Bloquear /{b.prefix} afetaria {fmt(b.count)} endereço(s), inclusive os que não foram denunciados.</p>
+    <div className="net-actions">
+      {b.hosts !== null ? <>
+        <button type="button" disabled={reports === 'Consultando…'} onClick={check}>Consultar denúncias</button>
+        <button type="button" onClick={() => openIpAnalysisTab(cidr)}>Analisar bloco ↗</button>
+      </> : <span>Denúncias por bloco disponíveis apenas para IPv4.</span>}
+      <span role="status">{reports}</span>
+    </div>
+  </article>;
+}
+
+export function NetworkBlocks({ items }: { items: string[] }) {
+  const [rows, setRows] = useState<RouteInfo[]>([]);
+  const [retry, setRetry] = useState(0);
+  const [page, setPage] = useState(0);
+  const key = items.join('\n');
+  useEffect(() => {
+    let stop = false;
+    const list = key.split('\n');
+    setRows([]);
+    setPage(0);
+    async function load() {
+      if (list.length > 100) return;
+      for (let i = 0; i < list.length && !stop; i += 4) {
+        const chunk = list.slice(i, i + 4);
+        const ips = chunk.filter(x => !x.includes('/') && toRange(x));
+        let found: RouteInfo[] = [];
+        try { if (ips.length) found = await fetchRoutes(ips); }
+        catch (err) { found = ips.map(ip => ({ ip, message: err instanceof Error ? err.message : 'Consulta indisponível' })); }
+        if (stop) return;
+        const next = chunk.map(ip => {
+          const block = describeBlock(ip);
+          return block ? { ip, cidr: block.cidr } : found.find(x => x.ip === ip) ?? { ip, message: 'Entrada inválida' };
+        });
+        setRows(prev => [...prev, ...next]);
+      }
+    }
+    const timer = window.setTimeout(() => void load(), 100);
+    return () => { stop = true; window.clearTimeout(timer); };
+  }, [key, retry]);
+  if (items.length > 100) return <p role="alert">Divida a consulta em grupos de até 100 IPs ou redes. Nenhum bloco foi consultado.</p>;
+  const groups = new Map<string, RouteInfo[]>();
+  for (const row of rows) if (row.cidr) {
+    if (!groups.has(row.cidr)) groups.set(row.cidr, []);
+    groups.get(row.cidr)!.push(row);
+  }
+  const pending = rows.length < items.length;
+  return <section className="net-results" aria-label="Blocos de rede">
+    <header><strong>Blocos de rede</strong><span role="status">{rows.length}/{items.length} processados · {groups.size} bloco(s)</span>
+      {!pending && rows.some(r => r.message) && <button type="button" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button>}
+    </header>
+    <p>RIPEstat · Prefixo BGP e organização de origem. A sub-rede interna pode ser diferente. CIDRs informados são calculados localmente.</p>
+    {pending && <progress aria-label="IPs processados" max={items.length} value={rows.length} />}
+    {rows.length > 0 && <div className="net-scroll"><table><thead><tr><th>IP ou rede</th><th>CIDR</th><th>Total de IPs</th><th>Primeiro e último IP</th><th>ASN / organização</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.ip}><td>{!row.message && !row.ip.includes('/') ? <button type="button" onClick={() => openIpAnalysisTab(row.ip)}>{row.ip} ↗</button> : row.ip}</td>
+        {row.cidr ? <><td>{row.cidr}</td><td>{fmt(describeBlock(row.cidr)!.count)}</td><td>{describeBlock(row.cidr)!.first} – {describeBlock(row.cidr)!.last}</td><td>{row.origins?.join(', ') || '—'}</td></> : <td colSpan={4}>{row.message}</td>}
+      </tr>)}</tbody></table></div>}
+    {Array.from(groups).slice(page * 8, page * 8 + 8).map(([cidr, group]) => <Block key={cidr} cidr={cidr} rows={group} />)}
+    {groups.size > 8 && <div className="net-actions"><button type="button" disabled={!page} onClick={() => setPage(page - 1)}>Anterior</button>
+      {page + 1} / {Math.ceil(groups.size / 8)}
+      <button type="button" disabled={(page + 1) * 8 >= groups.size} onClick={() => setPage(page + 1)}>Próxima</button></div>}
+    {groups.size > 0 && <p>¹ IPv4 convencional, descontando rede e broadcast. /31 considera dois pontos e /32 um endereço. A consulta não altera listas.</p>}
+  </section>;
+}

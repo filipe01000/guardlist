@@ -341,3 +341,5 @@ export const getImportReport = (historyId: string) =>
 export const listImportReportIds = (clientId?: string) => call<string[]>('listImportReportIds', clientId);
 export const setClientLogo = (clientId: string, logo: string | null) => call<null>('setClientLogo', clientId, logo);
 export const fetchLogoFromSite = (site: string) => http<{ dataUrl: string; source: string }>('POST', '/api/logo/fetch', { site });
+
+export const fetchRoutes = (ips: string[]) => http<import('../utils/networkInfo').RouteInfo[]>('POST', '/api/cti/routes', { ips });

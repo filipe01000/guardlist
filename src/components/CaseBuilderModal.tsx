@@ -1,3 +1,4 @@
+import { NetworkBlocks } from './NetworkBlocks';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Building2, CalendarClock, Check, ClipboardCheck, Copy, Loader2, Plus, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
 import type { BlocklistEntry, Client, SessionUser } from '../types';
@@ -383,6 +384,10 @@ export const CaseBuilderModal: React.FC<Props> = ({ open, onClose, initialText, 
                   <AlertTriangle aria-hidden="true" />
                   Faixa privada/reservada no texto: {v.reserved.map((r) => r.indicator).join(', ')}. Confira antes de enviar.
                 </p>
+              )}
+
+              {!stale && (v.ips.length > 0 || v.cidrs.length > 0) && (
+                <NetworkBlocks items={[...v.ips, ...v.cidrs]} />
               )}
 
               {/* Situação no cliente escolhido */}
