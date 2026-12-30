@@ -4,6 +4,7 @@ export interface RouteInfo {
   ip: string;
   cidr?: string;
   origins?: string[];
+  country?: string;
   message?: string;
 }
 

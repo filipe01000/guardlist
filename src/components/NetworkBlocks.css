@@ -26,3 +26,4 @@
 .net-tools label:focus-within { outline:2px solid #14b8a6; outline-offset:3px; }
 .net-tools input[type=checkbox] { accent-color:#14b8a6; width:16px; height:16px; }
 .net-results select { background:var(--surface); color:var(--text); border:1px solid var(--line); padding:4px; border-radius:6px; }
+.net-results .net-provider { max-width:min(320px,100%); }

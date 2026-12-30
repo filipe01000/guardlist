@@ -517,7 +517,7 @@ app.get('/api/abuse-summary/:indicator', abuseSummaryLimit, async (req, res) => 
   }
 });
 
-app.get('/api/cti/ris/:family', rateLimit('tabelas RIS', 12), risSnapshot);
+app.get('/api/cti/ris/:family', rateLimit('tabelas RIS', 24), risSnapshot);
 const routeLimit = rateLimit('blocos BGP', 40);
 app.post('/api/cti/routes', routeLimit, jsonSmall, async (req, res) => {
   const ips: unknown = req.body?.ips;
