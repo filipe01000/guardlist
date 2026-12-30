@@ -1,3 +1,5 @@
+import { networkCsv, type BlockReports } from '../utils/networkCsv';
+import { triggerDownload } from '../utils/exporter';
 import React, { useEffect, useState } from 'react';
 import { analyzeCidr, fetchRoutes } from '../db/store';
 import { describeBlock, type RouteInfo } from '../utils/networkInfo';
@@ -7,9 +9,14 @@ import './NetworkBlocks.css';
 
 const fmt = (n: bigint) => n.toLocaleString('pt-BR');
 
-function Block({ cidr, rows }: { cidr: string; rows: RouteInfo[] }) {
+function Block({ cidr, rows, report, onReport }: {
+  cidr: string;
+  rows: RouteInfo[];
+  report?: number | string;
+  onReport: (result: number | string) => void;
+}) {
   const [feedback, setFeedback] = useState('');
-  const [reports, setReports] = useState('');
+  const reports = typeof report === 'number' ? report + ' IP(s) com denúncias nos últimos 30 dias' : report;
   const b = describeBlock(cidr)!;
   const origins = [...new Set(rows.flatMap(r => r.origins ?? []))];
   async function copy() {
@@ -17,12 +24,12 @@ function Block({ cidr, rows }: { cidr: string; rows: RouteInfo[] }) {
     catch { setFeedback('Selecione o CIDR para copiar'); }
   }
   async function check() {
-    setReports('Consultando…');
+    onReport('Consultando…');
     try {
       const result = await analyzeCidr(cidr);
-      setReports(result.detail ? result.detail.reported.length + ' IP(s) com denúncias nos últimos 30 dias'
+      onReport(result.detail ? result.detail.reported.length
         : result.error || (result.configured ? 'Consulta indisponível' : 'AbuseIPDB não configurado'));
-    } catch (err) { setReports(err instanceof Error ? err.message : 'Falha na consulta'); }
+    } catch (err) { onReport(err instanceof Error ? err.message : 'Falha na consulta'); }
   }
   return <article className="netblock">
     <header><strong>{cidr}</strong><span>{fmt(b.count)} endereços</span>
@@ -47,6 +54,7 @@ function Block({ cidr, rows }: { cidr: string; rows: RouteInfo[] }) {
 
 export function NetworkBlocks({ items }: { items: string[] }) {
   const [rows, setRows] = useState<RouteInfo[]>([]);
+  const [reports, setReports] = useState<BlockReports>({});
   const [retry, setRetry] = useState(0);
   const [page, setPage] = useState(0);
   const key = items.join('\n');
@@ -55,6 +63,7 @@ export function NetworkBlocks({ items }: { items: string[] }) {
     const list = key.split('\n');
     setRows([]);
     setPage(0);
+    setReports({});
     async function load() {
       if (list.length > 100) return;
       for (let i = 0; i < list.length && !stop; i += 4) {
@@ -81,9 +90,16 @@ export function NetworkBlocks({ items }: { items: string[] }) {
     groups.get(row.cidr)!.push(row);
   }
   const pending = rows.length < items.length;
+  const checking = Object.values(reports).includes('Consultando…');
+  function exportCsv() {
+    const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
+    triggerDownload('guardlist-ips-' + day + '.csv', networkCsv(rows, reports), 'text/csv;charset=utf-8');
+  }
   return <section className="net-results" aria-label="Blocos de rede">
     <header><strong>Blocos de rede</strong><span role="status">{rows.length}/{items.length} processados · {groups.size} bloco(s)</span>
-      {!pending && rows.some(r => r.message) && <button type="button" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button>}
+      <button type="button" disabled={pending || checking || !rows.length} onClick={exportCsv}
+        title="Baixar todas as linhas, incluindo IPs sem bloco identificado">Exportar CSV</button>
+      {!pending && !checking && rows.some(r => r.message) && <button type="button" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button>}
     </header>
     <p>RIPEstat · Prefixo BGP e organização de origem. A sub-rede interna pode ser diferente. CIDRs informados são calculados localmente.</p>
     {pending && <progress aria-label="IPs processados" max={items.length} value={rows.length} />}
@@ -91,7 +107,8 @@ export function NetworkBlocks({ items }: { items: string[] }) {
       <tbody>{rows.map(row => <tr key={row.ip}><td>{!row.message && !row.ip.includes('/') ? <button type="button" onClick={() => openIpAnalysisTab(row.ip)}>{row.ip} ↗</button> : row.ip}</td>
         {row.cidr ? <><td>{row.cidr}</td><td>{fmt(describeBlock(row.cidr)!.count)}</td><td>{describeBlock(row.cidr)!.first} – {describeBlock(row.cidr)!.last}</td><td>{row.origins?.join(', ') || '—'}</td></> : <td colSpan={4}>{row.message}</td>}
       </tr>)}</tbody></table></div>}
-    {Array.from(groups).slice(page * 8, page * 8 + 8).map(([cidr, group]) => <Block key={cidr} cidr={cidr} rows={group} />)}
+    {Array.from(groups).slice(page * 8, page * 8 + 8).map(([cidr, group]) => <Block key={cidr} cidr={cidr} rows={group} report={reports[cidr]}
+      onReport={value => setReports(current => ({ ...current, [cidr]: value }))} />)}
     {groups.size > 8 && <div className="net-actions"><button type="button" disabled={!page} onClick={() => setPage(page - 1)}>Anterior</button>
       {page + 1} / {Math.ceil(groups.size / 8)}
       <button type="button" disabled={(page + 1) * 8 >= groups.size} onClick={() => setPage(page + 1)}>Próxima</button></div>}
