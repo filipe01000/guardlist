@@ -1,3 +1,4 @@
+import { groupedCopy } from '../utils/indicatorGroups';
 import React, { useEffect, useState } from 'react';
 import { Check, ChevronDown, Copy, Download, FileSignature, FileText, Loader2 } from 'lucide-react';
 import type { ImportHistoryRecord } from '../types';
@@ -34,7 +35,7 @@ export const ImportReportModal: React.FC<Props> = ({ historyId, onClose }) => {
 
   const copy = async (id: string, values: string[]) => {
     try {
-      await navigator.clipboard.writeText(values.join('\n'));
+      await navigator.clipboard.writeText(groupedCopy(values));
       setCopied(id);
       window.setTimeout(() => setCopied(null), 1500);
     } catch {

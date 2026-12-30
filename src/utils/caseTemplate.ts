@@ -1,3 +1,4 @@
+import { indicatorGroups } from './indicatorGroups';
 // Texto do caso enviado ao cliente depois de incluir bloqueios.
 //
 // A lista de indicadores é montada aqui, de forma determinística (validada, sem repetidos e sem IPs
@@ -23,21 +24,6 @@ export interface CaseValidation {
 
 const isIp = (t: IndicatorType) => t === 'IPv4' || t === 'IPv6';
 const isCidr = (t: IndicatorType) => t === 'CIDR_v4' || t === 'CIDR_v6';
-
-function ipv4Number(ip: string): number {
-  return ip.split('.').reduce((acc, part) => acc * 256 + Number(part), 0);
-}
-
-/** Ordem numérica para IPv4 (e redes IPv4 pelo endereço de rede); o restante em ordem alfabética. */
-function byAddress(a: string, b: string): number {
-  const [ipA, maskA] = a.split('/');
-  const [ipB, maskB] = b.split('/');
-  const v4A = /^\d+\.\d+\.\d+\.\d+$/.test(ipA);
-  const v4B = /^\d+\.\d+\.\d+\.\d+$/.test(ipB);
-  if (v4A && v4B) return ipv4Number(ipA) - ipv4Number(ipB) || Number(maskA ?? 32) - Number(maskB ?? 32);
-  if (v4A !== v4B) return v4A ? -1 : 1;
-  return a.localeCompare(b);
-}
 
 /** Valida o que foi colado (ou trazido do dia), com as mesmas regras da importação. */
 export function validateCaseIndicators(raw: string): CaseValidation {
@@ -65,8 +51,8 @@ export function validateCaseIndicators(raw: string): CaseValidation {
     const reserved = isIp(type) || isCidr(type) ? checkReservedRange(value) : null;
     if (reserved?.isReserved) result.reserved.push({ indicator: value, reason: reserved.reason || 'faixa reservada' });
   }
-  result.ips.sort(byAddress);
-  result.cidrs.sort(byAddress);
+  result.ips = indicatorGroups(result.ips).flatMap(g => g.values);
+  result.cidrs = indicatorGroups(result.cidrs).flatMap(g => g.values);
   result.domains.sort();
   result.duplicates = [...new Set(result.duplicates)];
   return result;
@@ -201,7 +187,10 @@ export function buildCaseText(v: Pick<CaseValidation, 'ips' | 'cidrs' | 'domains
   if (reason) lines.push(reason, '');
   lines.push(`Após a análise dos eventos, ${w.list} à BlockList:`, '');
 
-  if (kind === 'mixed') {
+  const groups = indicatorGroups([...v.ips, ...v.cidrs, ...v.domains]);
+  if (groups.some(g => g.family === 6)) {
+    for (const group of groups) lines.push(group.label + ':', ...group.values, '');
+  } else if (kind === 'mixed') {
     if (v.ips.length) lines.push('Endereços IP:', ...v.ips, '');
     if (v.cidrs.length) lines.push('Faixas de rede (CIDR):', ...v.cidrs, '');
     if (v.domains.length) lines.push('Domínios:', ...v.domains, '');
@@ -210,7 +199,7 @@ export function buildCaseText(v: Pick<CaseValidation, 'ips' | 'cidrs' | 'domains
   }
   if (kind === 'cidr' || kind === 'cidrs') {
     const total = v.cidrs.reduce((sum, c) => sum + (cidrSize(c) ?? 0), 0);
-    if (total) lines.push(`O bloqueio por faixa abrange todos os endereços contidos ${kind === 'cidr' ? 'nela' : 'nelas'} (${fmt(total)} endereços no total).`, '');
+    if (total && v.cidrs.every(c => cidrSize(c) !== null)) lines.push(`O bloqueio por faixa abrange todos os endereços contidos ${kind === 'cidr' ? 'nela' : 'nelas'} (${fmt(total)} endereços no total).`, '');
   }
   lines.push(`Ticket TLD: ${ticket}`);
 

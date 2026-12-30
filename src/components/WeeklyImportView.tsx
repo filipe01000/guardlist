@@ -1,3 +1,5 @@
+import { CopyGroups } from './CopyGroups';
+import { groupedCopy } from '../utils/indicatorGroups';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FileText, AlertTriangle, XCircle, RotateCcw, Check, Trash2, Pencil, Plus, Eye, ListChecks, ArrowLeft, Info, ShieldOff, Loader2,
@@ -104,11 +106,13 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
     reader.readAsText(file);
   };
 
+  const organizedValues = useMemo(() => organizeNote ? extractValidIndicatorsFromText(rawText) : [], [organizeNote, rawText]);
+
   const handleExtractOnly = () => {
     if (!rawText.trim()) return;
     const valids = extractValidIndicatorsFromText(rawText);
     if (valids.length > 0) {
-      setRawText(valids.join('\n'));
+      setRawText(groupedCopy(valids));
       setOrganizeNote(`${valids.length} indicadores válidos extraídos.`);
     } else {
       setOrganizeNote('Nenhum IP, CIDR ou domínio válido foi encontrado no texto.');
@@ -149,7 +153,13 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
       const { activeSet, activeCidrs } = await getClientActiveIndicatorsSet(selectedClientId);
       const summary = analyzeImportBatch(text, activeSet, activeCidrs, importMode, exceptions);
       setPreview(summary);
-      enrich(summary.items);
+      if (summary.items.length <= AUTO_ENRICH) {
+        void enrich(summary.items);
+      } else {
+        const pending = summary.items.filter(i => (i.category === 'new' || i.category === 'reserved_warning') &&
+          (i.type === 'IPv4' || i.type === 'IPv6') && !cti[i.indicator]).length;
+        setCtiState(s => ({ ...s, loading: false, pending, error: undefined }));
+      }
       return summary;
     } catch (err) {
       console.error('Erro ao analisar lote:', err);
@@ -206,7 +216,7 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
   const [copiedTab, setCopiedTab] = useState(false);
   const copyTab = async (tab: PreviewTab) => {
     try {
-      await navigator.clipboard.writeText(itemsOfTab(tab).map((i) => i.indicator).join('\n'));
+      await navigator.clipboard.writeText(groupedCopy(itemsOfTab(tab).map((i) => i.indicator)));
       setCopiedTab(true);
       window.setTimeout(() => setCopiedTab(false), 1600);
     } catch {
@@ -234,7 +244,7 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
   const [copiedNew, setCopiedNew] = useState(false);
   const copyNew = async () => {
     try {
-      await navigator.clipboard.writeText(newIndicators.join('\n'));
+      await navigator.clipboard.writeText(groupedCopy(newIndicators));
       setCopiedNew(true);
       window.setTimeout(() => setCopiedNew(false), 1600);
     } catch {
@@ -419,10 +429,10 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 {rawText.trim() && (
                   <div className="segmented" role="group" aria-label="Organizar texto">
-                    <button type="button" onClick={() => handleOrganize('number')} title="IPs em ordem numérica, depois CIDRs, IPv6 e domínios; repetidos removidos e listados no topo">
+                    <button type="button" onClick={() => handleOrganize('number')} title="Separa IPv4, IPv6 e domínios. Ordena as redes por prefixo e endereço.">
                       <ArrowDown01 aria-hidden="true" /> Por número
                     </button>
-                    <button type="button" onClick={() => handleOrganize('range')} title="Agrupa os IPs pela mesma faixa /24, com um cabeçalho por faixa">
+                    <button type="button" onClick={() => handleOrganize('range')} title="Agrupa IPv4 individuais por faixa /24 e separa as redes por família e prefixo">
                       <Network aria-hidden="true" /> Por faixa
                     </button>
                     <button type="button" onClick={handleExtractOnly} title="Tira cabeçalhos e texto solto, deixando só os indicadores válidos">
@@ -439,6 +449,7 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
               </div>
             </div>
 
+            {organizeNote && <CopyGroups values={organizedValues} />}
             <textarea
               id="import-text"
               rows={14}
@@ -548,7 +559,9 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
           <div className="notice">
             {ctiState.loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ShieldOff aria-hidden="true" />}
             <p>
-              {ctiState.loading
+              {preview.items.length > AUTO_ENRICH && ctiState.pending > 0 && !ctiState.loading && !ctiState.error
+                ? 'Lote grande: consulta automática de reputação desativada.'
+                : ctiState.loading
                 ? 'Consultando reputação dos IPs novos…'
                 : !ctiState.configured
                   ? 'Reputação indisponível: nenhuma chave de AbuseIPDB, GreyNoise ou OTX configurada no servidor.'
@@ -567,7 +580,7 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
                 </label>
               )}
               {ctiState.pending > 0 && !ctiState.loading && (
-                <button type="button" className="btn btn--sm" onClick={() => enrich(preview.items)}>Consultar mais {Math.min(ctiState.pending, AUTO_ENRICH)}</button>
+                <button type="button" className="btn btn--sm" onClick={() => enrich(preview.items)}>Consultar reputação de {Math.min(ctiState.pending, AUTO_ENRICH)}</button>
               )}
             </span>
           </div>
@@ -628,7 +641,7 @@ export const WeeklyImportView: React.FC<WeeklyImportViewProps> = ({
                 {ctiState.pending} {ctiState.pending === 1 ? 'IP novo ainda não teve' : 'IPs novos ainda não tiveram'} a reputação consultada, então esta aba pode estar incompleta.
               </p>
               {!ctiState.loading && (
-                <button type="button" className="btn btn--sm" onClick={() => enrich(preview.items)}>Consultar mais {Math.min(ctiState.pending, AUTO_ENRICH)}</button>
+                <button type="button" className="btn btn--sm" onClick={() => enrich(preview.items)}>Consultar reputação de {Math.min(ctiState.pending, AUTO_ENRICH)}</button>
               )}
             </div>
           )}

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { CopyGroups } from './CopyGroups';
+import React, { useEffect, useMemo, useState } from 'react';
 import { describeBlock, type RouteInfo } from '../utils/networkInfo';
 import { MAX_BULK } from '../utils/bulkRoutes';
 import { networkCsv } from '../utils/networkCsv';
@@ -35,6 +36,7 @@ export function BulkBlocks({ items }: { items: string[] }) {
     worker.postMessage(list);
     return () => worker.terminate();
   }, [key, retry]);
+  const original = useMemo(() => rows.filter(r => r.message !== 'Entrada inválida').map(r => r.ip), [rows]);
   const pages = Math.ceil(rows.length / 100);
   function download() {
     const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' });
@@ -47,6 +49,10 @@ export function BulkBlocks({ items }: { items: string[] }) {
         <button type="button" onClick={() => setRetry(v => v + 1)}>Tentar novamente</button>}
     </header>
     <p>RIPE RIS · Consulta local do prefixo BGP mais específico e ASN. Sem consultas ao AbuseIPDB. Redes informadas são calculadas localmente.</p>
+    {original.length > 0 && <details>
+      <summary className="cursor-pointer">Copiar entradas originais por família e prefixo</summary>
+      <CopyGroups values={original} />
+    </details>}
     {pages > 1 && <div className="net-actions">
       <button type="button" disabled={!page} onClick={() => setPage(page - 1)}>Anterior</button>
       <label>Página <select value={page} onChange={e => setPage(Number(e.target.value))}>

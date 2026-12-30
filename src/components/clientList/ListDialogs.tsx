@@ -1,3 +1,4 @@
+import { CopyGroups } from '../CopyGroups';
 import React from 'react';
 import { AlertTriangle, Check, Clock, Copy, Download, History, ScanSearch, ShieldCheck, Terminal, Trash2, Undo2, X } from 'lucide-react';
 import type { BlocklistEntry, ClientSnapshot } from '../../types';
@@ -212,9 +213,10 @@ export const NanoDialog: React.FC<{
       <DialogHeader icon={<Terminal className="w-5 h-5 text-blue-400" />} title={`Formato NANO (Linux Firewall): ${clientName ?? ''}`} onClose={onClose} />
 
       <p className="text-xs text-slate-300">
-        Este formato separa automaticamente os IPs únicos das sub-redes CIDR para você colar diretamente no terminal com o editor <strong>nano</strong>.
+        IPv4 e IPv6 ficam separados. Cada prefixo tem seu próprio grupo. Copie apenas um grupo ou o texto NANO completo.
       </p>
 
+      <CopyGroups values={text.split(/\r?\n/).filter(line => line && !line.startsWith('==='))} />
       <div className="relative">
         <pre className="w-full bg-slate-950 font-mono text-xs text-blue-300 p-4 rounded-xl border border-slate-800 overflow-x-auto max-h-80 select-all leading-relaxed whitespace-pre">
           {text}

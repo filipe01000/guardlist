@@ -796,7 +796,7 @@ export const ClientListView: React.FC<ClientListViewProps> = ({
             onClick={handleExportNanoTxt}
             disabled={fullListBusy}
             className="btn btn--primary"
-            title="Baixar .txt no formato NANO, com as seções === IPS ÚNICOS === e === REDES CIDR ==="
+            title="Baixar .txt no formato NANO, com IPv4 e IPv6 separados por prefixo"
           >
             <Download aria-hidden="true" />
             Exportar NANO

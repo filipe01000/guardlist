@@ -1,3 +1,4 @@
+import { indicatorGroups } from './indicatorGroups';
 /**
  * Módulo de Exportação de Blocklists Prontas para Firewall
  * Suporta .txt limpo (1 item por linha) e .csv completo, com ordenação numérica de IPs.
@@ -37,62 +38,20 @@ export function generateFirewallTxt(entries: BlocklistEntry[], sortNumeric: bool
   return list.map(e => e.indicator).join('\r\n');
 }
 
-/**
- * Gera arquivo .txt no formato estruturado para edição direta via NANO no Linux:
- * === IPS ÚNICOS ===
- * 1.2.3.4
- * 5.6.7.8
- * 
- * === REDES CIDR ===
- * 10.0.0.0/24
- */
-export function generateNanoFormattedTxt(entries: BlocklistEntry[], sortNumeric: boolean = true): string {
-  const activeEntries = firewallEntries(entries);
-  const sorted = sortNumeric ? sortEntriesNumerically(activeEntries) : activeEntries;
-
-  const uniqueIps: string[] = [];
-  const cidrNetworks: string[] = [];
-  const domains: string[] = [];
-
-  const seenIps = new Set<string>();
-  const seenCidrs = new Set<string>();
-  const seenDomains = new Set<string>();
-
-  for (const entry of sorted) {
-    const ind = entry.indicator.trim();
-    if (!ind) continue;
-
-    if (entry.type === 'CIDR_v4' || entry.type === 'CIDR_v6' || ind.includes('/')) {
-      if (!seenCidrs.has(ind)) {
-        seenCidrs.add(ind);
-        cidrNetworks.push(ind);
-      }
-    } else if (entry.type === 'Domain') {
-      if (!seenDomains.has(ind)) {
-        seenDomains.add(ind);
-        domains.push(ind);
-      }
-    } else {
-      if (!seenIps.has(ind)) {
-        seenIps.add(ind);
-        uniqueIps.push(ind);
-      }
+/** A família e o prefixo precedem a ordenação numérica de cada grupo. */
+export function generateNanoFormattedTxt(entries: BlocklistEntry[], _sortNumeric = true): string {
+  const values = firewallEntries(entries).map(e => e.indicator.trim()).filter(Boolean);
+  const lines: string[] = [];
+  let networks = false;
+  for (const group of indicatorGroups(values, true)) {
+    if (group.family === 4 && group.prefix === null) lines.push('=== IPS ÚNICOS ===');
+    if (group.family === 4 && group.prefix !== null && !networks) {
+      lines.push('=== REDES CIDR ===');
+      networks = true;
     }
+    if (group.family !== 4 || group.prefix !== null) lines.push('=== ' + group.label + ' ===');
+    lines.push(...group.values, '');
   }
-
-  // Se existirem domínios, adiciona-os com os IPs únicos
-  const allSingleItems = domains.length > 0 ? [...uniqueIps, ...domains] : uniqueIps;
-
-  const lines: string[] = [
-    '=== IPS ÚNICOS ===',
-    ...(allSingleItems.length > 0 ? allSingleItems : ['']),
-    '',
-    '',
-    '=== REDES CIDR ===',
-    ...(cidrNetworks.length > 0 ? cidrNetworks : ['']),
-    ''
-  ];
-
   return lines.join('\r\n');
 }
 

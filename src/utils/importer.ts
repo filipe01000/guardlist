@@ -1,3 +1,4 @@
+import { indicatorGroups } from './indicatorGroups';
 /**
  * Mecanismo de Análise e Pré-visualização da Importação Semanal
  * Processa arquivos de dezenas de milhares de linhas com máxima eficiência via Set e Map.
@@ -224,19 +225,8 @@ export function organizeIndicators(rawText: string, mode: OrganizeMode): { text:
     counts.set(norm, (counts.get(norm) ?? 0) + 1);
   }
   const unique = [...counts.keys()];
-  const rangeOf = (x: string) => toRange(x);
-  const ipv4 = unique.filter((x) => !x.includes('/') && rangeOf(x)?.family === 4);
-  const cidr4 = unique.filter((x) => x.includes('/') && rangeOf(x)?.family === 4);
-  const ipv6 = unique.filter((x) => rangeOf(x)?.family === 6);
-  const domains = unique.filter((x) => !rangeOf(x)).sort();
-  const byNumber = (a: string, b: string) => {
-    const ra = rangeOf(a)!;
-    const rb = rangeOf(b)!;
-    return ra.start < rb.start ? -1 : ra.start > rb.start ? 1 : ra.end > rb.end ? -1 : ra.end < rb.end ? 1 : 0;
-  };
-  ipv4.sort(byNumber);
-  cidr4.sort(byNumber);
-  ipv6.sort(byNumber);
+  const sections = indicatorGroups(unique);
+  const ipv4 = sections.find(g => g.family === 4 && g.prefix === null)?.values ?? [];
 
   const lines: string[] = [];
   const repeated = [...counts].filter(([, n]) => n > 1);
@@ -250,13 +240,24 @@ export function organizeIndicators(rawText: string, mode: OrganizeMode): { text:
   if (lines.length) lines.push('');
 
   if (mode === 'range') {
+    const cidrs = sections.filter(g => g.family === 4 && g.prefix !== null)
+      .flatMap(g => g.values.map(value => ({ value, range: toRange(value)! })))
+      .sort((a,b) => Number(a.range.start - b.range.start || b.range.end - a.range.end));
+    let cursor = 0;
+    let best: typeof cidrs[number] | undefined;
     const groups = new Map<string, string[]>();
     for (const ip of ipv4) {
       const key = ip.split('.').slice(0, 3).join('.');
       groups.set(key, [...(groups.get(key) ?? []), ip]);
     }
     for (const [key, ips] of groups) {
-      const cover = cidr4.find((net) => { const r = rangeOf(net)!; return ips.every((ip) => { const x = rangeOf(ip)!; return r.start <= x.start && x.end <= r.end; }); });
+      const first = toRange(ips[0])!.start;
+      const last = toRange(ips[ips.length - 1])!.end;
+      while (cursor < cidrs.length && cidrs[cursor].range.start <= first) {
+        const candidate = cidrs[cursor++];
+        if (!best || candidate.range.end > best.range.end) best = candidate;
+      }
+      const cover = best && best.range.end >= last ? best.value : null;
       const hint = cover ? ` (já dentro de ${cover})` : ips.length >= 8 ? ` (avalie bloquear ${key}.0/24)` : '';
       lines.push(`# ${key}.x — ${ips.length} IP${ips.length > 1 ? 's' : ''}${hint}`);
       lines.push(...ips, '');
@@ -264,9 +265,10 @@ export function organizeIndicators(rawText: string, mode: OrganizeMode): { text:
   } else if (ipv4.length) {
     lines.push(`# IPv4 (${ipv4.length})`, ...ipv4, '');
   }
-  if (cidr4.length) lines.push(`# Redes CIDR (${cidr4.length})`, ...cidr4, '');
-  if (ipv6.length) lines.push(`# IPv6 (${ipv6.length})`, ...ipv6, '');
-  if (domains.length) lines.push(`# Domínios (${domains.length})`, ...domains, '');
+  for (const group of sections) {
+    if (group.family === 4 && group.prefix === null) continue;
+    lines.push('# ' + group.label + ' (' + group.values.length + ')', ...group.values, '');
+  }
 
   return {
     text: lines.join('\n').trimEnd(),

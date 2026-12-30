@@ -1,3 +1,4 @@
+import { CopyGroups } from './CopyGroups';
 import { BulkBlocks } from './BulkBlocks';
 import { networkCsv, type BlockReports } from '../utils/networkCsv';
 import { triggerDownload } from '../utils/exporter';
@@ -105,6 +106,10 @@ function StandardBlocks({ items }: { items: string[] }) {
       {!pending && !checking && rows.some(r => r.message) && <button type="button" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button>}
     </header>
     <p>RIPEstat · Prefixo BGP e organização de origem. A sub-rede interna pode ser diferente. CIDRs informados são calculados localmente.</p>
+    {!pending && rows.length > 1 && <details>
+      <summary className="cursor-pointer">Copiar entradas originais por família e prefixo</summary>
+      <CopyGroups values={rows.filter(r => r.message !== 'Entrada inválida' && r.message !== 'IP inválido').map(r => r.ip)} />
+    </details>}
     {pending && <progress aria-label="IPs processados" max={items.length} value={rows.length} />}
     {rows.length > 0 && <div className="net-scroll"><table><thead><tr><th>IP ou rede</th><th>CIDR</th><th>Total de IPs</th><th>Primeiro e último IP</th><th>ASN / organização</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.ip}><td>{!row.message && !row.ip.includes('/') ? <button type="button" onClick={() => openIpAnalysisTab(row.ip)}>{row.ip} ↗</button> : row.ip}</td>
