@@ -49,9 +49,13 @@ const abuseUrl = (t: Target) =>
 // Página de análise no estilo do AbuseIPDB: reputação de um IP (ou IPs denunciados de uma rede),
 // onde está no GuardList e ações rápidas.
 export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, isAdmin, onNavigateToClientList }) => {
+  const [only, setOnly] = useState(false);
+  const [bulk, setBulk] = useState(false);
   const [requestId, setRequestId] = useState(0);
   const [batch, setBatch] = useState<string[]>([]);
   const [query, setQuery] = useState(seed ?? '');
+  const total = useMemo(() => splitList(query).length, [query]);
+  const many = useMemo(() => query.trim().split(/[\s,;]+/, 101).length > 100, [query]);
   const [target, setTarget] = useState<Target | null>(null);
   const [ipResult, setIpResult] = useState<IpAnalysis | null>(null);
   const [cidrResult, setCidrResult] = useState<CidrAnalysis | null>(null);
@@ -63,7 +67,9 @@ export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, i
   const run = (value: string, force = false) => {
     setRequestId(id => id + 1);
     const values = splitList(value);
-    if (values.length > 1 || (values[0]?.includes(':') && values[0].includes('/'))) {
+    const local = only || value.trim().split(/[\s,;]+/, 101).length > 100;
+    setBulk(local);
+    if ((local && values.length) || values.length > 1 || (values[0]?.includes(':') && values[0].includes('/'))) {
       setBatch(values);
       setTarget(null);
       setLoading(false);
@@ -197,6 +203,21 @@ export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, i
         description="Consulte blocos em lote ou um IP para ver também reputação, denúncias e listas. Shift + Enter insere uma linha."
       />
 
+      <div className="net-actions net-tools">
+        <label><input type="checkbox" checked={only || many} disabled={many}
+          onChange={e => setOnly(e.target.checked)} /> Só barramento · sem AbuseIPDB</label>
+        <label className="btn">Carregar TXT
+          <input type="file" accept=".txt,text/plain" className="sr-only" onChange={async e => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (!file) return;
+            if (file.size > 5 * 1024 * 1024) return setError('Escolha um arquivo TXT de até 5 MB.');
+            try { setQuery(await file.text()); setOnly(true); setError(null); }
+            catch { setError('Não foi possível abrir o arquivo.'); }
+          }} />
+        </label>
+        <span>{total.toLocaleString('pt-BR')} entradas únicas{many ? ' · modo automático' : ''}</span>
+      </div>
       <form className="ipa__search" onSubmit={(e) => { e.preventDefault(); run(query); }}>
         <Search aria-hidden="true" />
         <textarea
@@ -210,14 +231,14 @@ export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, i
           className="ipa__input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cole até 100 IPs ou CIDRs, separados por linha, espaço ou vírgula"
+          placeholder="Cole até 50.000 IPs ou CIDRs, separados por linha, espaço ou vírgula"
           aria-label="IPs ou redes CIDR para analisar"
           spellCheck={false}
           autoFocus={!seed}
         />
         <button type="submit" className="btn btn--primary" disabled={loading}>
           {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
-          {splitList(query).length > 1 ? 'Analisar lista' : 'Analisar'}
+          {only || many ? 'Validar barramentos' : total > 1 ? 'Analisar lista' : 'Analisar'}
         </button>
       </form>
 
@@ -237,7 +258,7 @@ export const IpAnalysisView: React.FC<IpAnalysisViewProps> = ({ clients, seed, i
         </div>
       )}
 
-      {batch.length > 0 && <NetworkBlocks key={requestId} items={batch} />}
+      {batch.length > 0 && <NetworkBlocks key={requestId} items={batch} only={bulk} />}
       {target && <NetworkBlocks key={requestId} items={[target.value]} />}
       {!target && !batch.length && !error && (
         <div className="empty-state ipa__empty">

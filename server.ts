@@ -1,3 +1,4 @@
+import { risSnapshot } from './server/risSnapshot.ts';
 import { routeFor } from './server/routesBGP.ts';
 import { config } from 'dotenv';
 import express, { type RequestHandler } from 'express';
@@ -516,6 +517,7 @@ app.get('/api/abuse-summary/:indicator', abuseSummaryLimit, async (req, res) => 
   }
 });
 
+app.get('/api/cti/ris/:family', rateLimit('tabelas RIS', 12), risSnapshot);
 const routeLimit = rateLimit('blocos BGP', 40);
 app.post('/api/cti/routes', routeLimit, jsonSmall, async (req, res) => {
   const ips: unknown = req.body?.ips;

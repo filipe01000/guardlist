@@ -1,3 +1,4 @@
+import { BulkBlocks } from './BulkBlocks';
 import { networkCsv, type BlockReports } from '../utils/networkCsv';
 import { triggerDownload } from '../utils/exporter';
 import React, { useEffect, useState } from 'react';
@@ -52,7 +53,11 @@ function Block({ cidr, rows, report, onReport }: {
   </article>;
 }
 
-export function NetworkBlocks({ items }: { items: string[] }) {
+export function NetworkBlocks({ items, only = false }: { items: string[]; only?: boolean }) {
+  return only || items.length > 100 ? <BulkBlocks items={items} /> : <StandardBlocks items={items} />;
+}
+
+function StandardBlocks({ items }: { items: string[] }) {
   const [rows, setRows] = useState<RouteInfo[]>([]);
   const [reports, setReports] = useState<BlockReports>({});
   const [retry, setRetry] = useState(0);
@@ -65,7 +70,6 @@ export function NetworkBlocks({ items }: { items: string[] }) {
     setPage(0);
     setReports({});
     async function load() {
-      if (list.length > 100) return;
       for (let i = 0; i < list.length && !stop; i += 4) {
         const chunk = list.slice(i, i + 4);
         const ips = chunk.filter(x => !x.includes('/') && toRange(x));
@@ -83,7 +87,6 @@ export function NetworkBlocks({ items }: { items: string[] }) {
     const timer = window.setTimeout(() => void load(), 100);
     return () => { stop = true; window.clearTimeout(timer); };
   }, [key, retry]);
-  if (items.length > 100) return <p role="alert">Divida a consulta em grupos de até 100 IPs ou redes. Nenhum bloco foi consultado.</p>;
   const groups = new Map<string, RouteInfo[]>();
   for (const row of rows) if (row.cidr) {
     if (!groups.has(row.cidr)) groups.set(row.cidr, []);
